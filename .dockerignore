@@ -1,0 +1,16 @@
+node_modules
+server/node_modules
+client/node_modules
+server/dist
+client/dist
+server/data
+server/uploads/evidence-*
+.git
+.gitignore
+.env
+.env.*
+*.log
+*.pem
+*.key
+*service-account*.json
+*credentials*.json

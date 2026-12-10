@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tsbuildinfo
+server/data/
+server/uploads/evidence-*
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
+*.log

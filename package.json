@@ -1,0 +1,15 @@
+{
+  "name": "refound-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RE:FOUND AI — Intelligent Lost & Found Investigation & Recovery Platform",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "test": "npm --prefix server test",
+    "start": "npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

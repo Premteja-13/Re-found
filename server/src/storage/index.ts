@@ -7,19 +7,21 @@ import { createSeedDataset } from './seedData.js';
 
 export function createRepository(): StorageRepository {
   const hasExplicitCreds = Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS);
+  const hasJsonCreds = Boolean(config.googleCredentialsJson);
   const runningOnCloudRun = Boolean(process.env.K_SERVICE);
   const hasEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
   const forceFirestore = process.env.USE_FIRESTORE === 'true';
 
   const useFirestore =
     Boolean(config.googleCloudProject) &&
-    (hasExplicitCreds || runningOnCloudRun || hasEmulator || forceFirestore);
+    (hasExplicitCreds || hasJsonCreds || runningOnCloudRun || hasEmulator || forceFirestore);
 
   if (useFirestore) {
     return new FirestoreRepository(
       config.googleCloudProject,
       config.firestorePrefix,
       createSeedDataset,
+      config.googleCredentialsJson,
     );
   }
 

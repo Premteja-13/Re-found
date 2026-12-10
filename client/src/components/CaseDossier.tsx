@@ -11,6 +11,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import { resolveAssetUrl } from '../api';
 import { EnrichedInvestigationCase, EvidencePointStatus, InvestigationVerdict } from '../types';
 
 interface CaseDossierProps {
@@ -365,7 +366,7 @@ export const CaseDossier: React.FC<CaseDossierProps> = ({
             {report.imageUrl && (
               <div className="border-b border-slate-800 bg-slate-950">
                 <img
-                  src={report.imageUrl}
+                  src={resolveAssetUrl(report.imageUrl) ?? undefined}
                   alt={report.title}
                   className="h-40 w-full object-cover"
                 />

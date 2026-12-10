@@ -408,4 +408,31 @@ describe('RE:FOUND AI Detective & Recovery API', () => {
     expect(scrubbed).not.toContain('AIzaSyDummySecretValue12345');
     expect(scrubbed).toContain('[REDACTED_API_KEY]');
   });
+
+  it('allows Vercel frontend CORS origin and handles multipart image upload reports', async () => {
+    const corsRes = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://re-found-ai.vercel.app')
+      .expect(200);
+    expect(corsRes.headers['access-control-allow-origin']).toBe('https://re-found-ai.vercel.app');
+
+    // Minimal valid 1x1 PNG buffer
+    const png1x1 = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const uploadRes = await request(app)
+      .post('/api/reports')
+      .field('type', 'FOUND')
+      .field('title', 'Blue Garmin Smartwatch')
+      .field('description', 'Found a blue Garmin sports watch near the running track.')
+      .field('locationName', 'Running Track Gate')
+      .field('locationZone', 'West Athletics')
+      .field('reporterAlias', 'Test Finder')
+      .attach('image', png1x1, { filename: 'watch.png', contentType: 'image/png' })
+      .expect(201);
+
+    expect(uploadRes.body.report.imageUrl).toBeTruthy();
+    expect(uploadRes.body.report.evidence.brand).toBe('Garmin');
+  });
 });

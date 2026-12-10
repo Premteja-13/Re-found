@@ -5,6 +5,26 @@ import {
   SystemCapabilities,
 } from './types';
 
+const DEFAULT_PROD_API_BASE = 'https://re-found-server.vercel.app';
+const envApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+
+export const API_BASE_URL = (
+  envApiBase || (import.meta.env.PROD ? DEFAULT_PROD_API_BASE : '')
+).replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}${normalized}`;
+}
+
+export function resolveAssetUrl(url: string | null): string | null {
+  if (!url) return null;
+  if (/^(https?:|data:|blob:)/i.test(url)) {
+    return url;
+  }
+  return apiUrl(url);
+}
+
 function buildHeaders(geminiKey?: string, isJson = true): HeadersInit {
   const headers: Record<string, string> = {};
   if (isJson) {
@@ -25,7 +45,7 @@ async function handleJson<T>(res: Response): Promise<T> {
 }
 
 export async function fetchCapabilities(geminiKey?: string): Promise<SystemCapabilities> {
-  const res = await fetch('/api/health', {
+  const res = await fetch(apiUrl('/api/health'), {
     headers: buildHeaders(geminiKey, false),
   });
   const data = await handleJson<{ capabilities: SystemCapabilities }>(res);
@@ -33,13 +53,13 @@ export async function fetchCapabilities(geminiKey?: string): Promise<SystemCapab
 }
 
 export async function fetchReports(): Promise<PublicItemReport[]> {
-  const res = await fetch('/api/reports');
+  const res = await fetch(apiUrl('/api/reports'));
   const data = await handleJson<{ reports: PublicItemReport[] }>(res);
   return data.reports;
 }
 
 export async function fetchCases(): Promise<EnrichedInvestigationCase[]> {
-  const res = await fetch('/api/cases');
+  const res = await fetch(apiUrl('/api/cases'));
   const data = await handleJson<{ cases: EnrichedInvestigationCase[] }>(res);
   return data.cases;
 }
@@ -77,7 +97,7 @@ export async function submitReport(
     form.append('image', payload.imageFile);
   }
 
-  const res = await fetch('/api/reports', {
+  const res = await fetch(apiUrl('/api/reports'), {
     method: 'POST',
     headers: buildHeaders(geminiKey, false),
     body: form,
@@ -88,7 +108,7 @@ export async function submitReport(
 export async function runFullInvestigation(
   geminiKey?: string,
 ): Promise<{ investigatedCount: number; cases: EnrichedInvestigationCase[] }> {
-  const res = await fetch('/api/cases/investigate', {
+  const res = await fetch(apiUrl('/api/cases/investigate'), {
     method: 'POST',
     headers: buildHeaders(geminiKey, true),
     body: JSON.stringify({}),
@@ -100,7 +120,7 @@ export async function issueBlindChallenge(
   caseId: string,
   geminiKey?: string,
 ): Promise<EnrichedInvestigationCase> {
-  const res = await fetch(`/api/cases/${caseId}/challenge`, {
+  const res = await fetch(apiUrl(`/api/cases/${caseId}/challenge`), {
     method: 'POST',
     headers: buildHeaders(geminiKey, true),
     body: JSON.stringify({}),
@@ -115,7 +135,7 @@ export async function verifyOwnership(
   claimantResponse: string,
   geminiKey?: string,
 ): Promise<{ case: EnrichedInvestigationCase; verified: boolean }> {
-  const res = await fetch(`/api/cases/${caseId}/verify`, {
+  const res = await fetch(apiUrl(`/api/cases/${caseId}/verify`), {
     method: 'POST',
     headers: buildHeaders(geminiKey, true),
     body: JSON.stringify({ claimantName, claimantResponse }),
@@ -127,7 +147,7 @@ export async function confirmRecovery(
   caseId: string,
   actor: 'OWNER' | 'FINDER' | 'BOTH' = 'BOTH',
 ): Promise<EnrichedInvestigationCase> {
-  const res = await fetch(`/api/cases/${caseId}/recover`, {
+  const res = await fetch(apiUrl(`/api/cases/${caseId}/recover`), {
     method: 'POST',
     headers: buildHeaders(undefined, true),
     body: JSON.stringify({ actor }),
@@ -137,6 +157,6 @@ export async function confirmRecovery(
 }
 
 export async function resetDemoData(): Promise<void> {
-  const res = await fetch('/api/demo/reset', { method: 'POST' });
+  const res = await fetch(apiUrl('/api/demo/reset'), { method: 'POST' });
   await handleJson(res);
 }

@@ -21,6 +21,7 @@ export interface IntakeAnalysisInput {
   locationZone: string;
   eventTimestamp: string;
   imagePath?: string | null;
+  imageBuffer?: Buffer | null;
   imageMimeType?: string | null;
   apiKeyOverride?: string;
 }
@@ -498,18 +499,26 @@ export async function analyzeReportIntake(input: IntakeAnalysisInput): Promise<E
     ];
 
     let usedVision = false;
-    if (input.imagePath && input.imageMimeType && GEMINI_SUPPORTED_IMAGE_MIMES.has(input.imageMimeType)) {
-      const resolvedPath = path.isAbsolute(input.imagePath)
-        ? input.imagePath
-        : path.resolve(config.uploadsDir, path.basename(input.imagePath));
-      const imageBytes = await fs.readFile(resolvedPath);
-      parts.push({
-        inlineData: {
-          mimeType: input.imageMimeType === 'image/jpg' ? 'image/jpeg' : input.imageMimeType,
-          data: imageBytes.toString('base64'),
-        },
-      });
-      usedVision = true;
+    if (input.imageMimeType && GEMINI_SUPPORTED_IMAGE_MIMES.has(input.imageMimeType)) {
+      let imageBytes: Buffer | null = null;
+      if (input.imageBuffer && input.imageBuffer.length > 0) {
+        imageBytes = input.imageBuffer;
+      } else if (input.imagePath) {
+        const resolvedPath = path.isAbsolute(input.imagePath)
+          ? input.imagePath
+          : path.resolve(config.uploadsDir, path.basename(input.imagePath));
+        imageBytes = await fs.readFile(resolvedPath);
+      }
+
+      if (imageBytes) {
+        parts.push({
+          inlineData: {
+            mimeType: input.imageMimeType === 'image/jpg' ? 'image/jpeg' : input.imageMimeType,
+            data: imageBytes.toString('base64'),
+          },
+        });
+        usedVision = true;
+      }
     }
 
     const response = await ai.models.generateContent({

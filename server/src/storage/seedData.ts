@@ -12,7 +12,7 @@ function hoursAgoIso(hours: number): string {
   return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
 }
 
-async function ensureSeedVisuals(): Promise<void> {
+export async function ensureSeedVisuals(): Promise<void> {
   await fs.mkdir(config.uploadsDir, { recursive: true });
 
   const svgs: Record<string, string> = {

@@ -15,6 +15,7 @@ import {
 } from './ai/detectiveEngine.js';
 import { config } from './config.js';
 import { StorageRepository, toPublicReport } from './storage/repository.js';
+import { ensureSeedVisuals } from './storage/seedData.js';
 import { EnrichedInvestigationCase, InvestigationCase, ItemReport } from './types.js';
 
 const createReportSchema = z.object({
@@ -81,24 +82,57 @@ async function enrichCases(
 
 export async function createApp(repo: StorageRepository) {
   await fs.mkdir(config.uploadsDir, { recursive: true });
+  await ensureSeedVisuals();
   await repo.init();
 
   const app = express();
-  app.use(cors({ origin: config.corsOrigin === '*' ? true : [config.corsOrigin, 'http://localhost:5173', 'http://127.0.0.1:5173'] }));
+  const configuredOrigins = config.corsOrigin
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const allowAllOrigins = configuredOrigins.includes('*');
+
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin || allowAllOrigins) {
+          callback(null, true);
+          return;
+        }
+        if (
+          configuredOrigins.includes(origin) ||
+          origin === 'https://re-found-ai.vercel.app' ||
+          /^https:\/\/re-found[a-z0-9-]*\.vercel\.app$/i.test(origin) ||
+          /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+        ) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error(`CORS blocked origin: ${origin}`));
+      },
+      allowedHeaders: ['Content-Type', 'x-gemini-api-key'],
+      methods: ['GET', 'POST', 'OPTIONS'],
+    }),
+  );
   app.use(express.json({ limit: '4mb' }));
   app.use('/uploads', express.static(config.uploadsDir));
+  if (config.bundledUploadsDir !== config.uploadsDir) {
+    app.use('/uploads', express.static(config.bundledUploadsDir));
+  }
 
-  const storage = multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, config.uploadsDir),
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname) || '.png';
-      cb(null, `evidence-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
-    },
-  });
+  const storage = config.isVercel
+    ? multer.memoryStorage()
+    : multer.diskStorage({
+        destination: (_req, _file, cb) => cb(null, config.uploadsDir),
+        filename: (_req, file, cb) => {
+          const ext = path.extname(file.originalname) || '.png';
+          cb(null, `evidence-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
+        },
+      });
 
   const upload = multer({
     storage,
-    limits: { fileSize: 8 * 1024 * 1024 },
+    limits: { fileSize: 4 * 1024 * 1024 },
   });
 
   app.get('/api/health', (req: Request, res: Response) => {
@@ -152,9 +186,19 @@ export async function createApp(repo: StorageRepository) {
       ? new Date(payload.eventTimestamp).toISOString()
       : nowIso;
 
-    const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
-    const imagePath = req.file ? req.file.path : null;
     const imageMimeType = req.file ? req.file.mimetype : null;
+    const imagePath = req.file && req.file.path ? req.file.path : null;
+    const imageBuffer = req.file && req.file.buffer ? req.file.buffer : null;
+
+    let imageUrl: string | null = null;
+    if (req.file) {
+      if (req.file.filename) {
+        imageUrl = `/uploads/${req.file.filename}`;
+      } else if (imageBuffer && imageMimeType) {
+        // Serverless stateless fallback: inline data URL so uploaded evidence renders across instances
+        imageUrl = `data:${imageMimeType};base64,${imageBuffer.toString('base64')}`;
+      }
+    }
 
     const evidence = await analyzeReportIntake({
       type: payload.type,
@@ -164,6 +208,7 @@ export async function createApp(repo: StorageRepository) {
       locationZone: payload.locationZone,
       eventTimestamp,
       imagePath,
+      imageBuffer,
       imageMimeType,
       apiKeyOverride,
     });
@@ -504,8 +549,8 @@ export async function createApp(repo: StorageRepository) {
     });
   });
 
-  // Serve built frontend bundle in production if present
-  const clientDistDir = path.resolve(config.dataDir, '../../client/dist');
+  // Serve built frontend bundle in production if co-located (e.g., Docker/Cloud Run)
+  const clientDistDir = path.resolve(config.bundledUploadsDir, '../../client/dist');
   try {
     await fs.access(clientDistDir);
     app.use(express.static(clientDistDir));
@@ -517,7 +562,15 @@ export async function createApp(repo: StorageRepository) {
       res.sendFile(path.join(clientDistDir, 'index.html'));
     });
   } catch {
-    // Client dist not built yet (dev mode uses Vite proxy)
+    // Independent backend deployment (e.g., Vercel serverless): expose clean API root info
+    app.get('/', (_req: Request, res: Response) => {
+      res.json({
+        ok: true,
+        service: 'RE:FOUND AI API',
+        health: '/api/health',
+        endpoints: ['/api/health', '/api/ai/verify', '/api/reports', '/api/cases'],
+      });
+    });
   }
 
   return app;

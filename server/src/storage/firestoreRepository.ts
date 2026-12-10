@@ -18,8 +18,21 @@ export class FirestoreRepository implements StorageRepository {
     projectId: string,
     prefix: string,
     seedProvider: () => Promise<SeedPayload>,
+    credentialsJson?: string,
   ) {
-    this.db = new Firestore(projectId ? { projectId } : {});
+    let credentials: Record<string, unknown> | undefined;
+    if (credentialsJson) {
+      try {
+        credentials = JSON.parse(credentialsJson) as Record<string, unknown>;
+      } catch {
+        console.warn('[RE:FOUND AI] Invalid GOOGLE_APPLICATION_CREDENTIALS_JSON; falling back to ADC.');
+      }
+    }
+
+    this.db = new Firestore({
+      ...(projectId ? { projectId } : {}),
+      ...(credentials ? { credentials } : {}),
+    });
     this.reportsCollection = `${prefix}_reports`;
     this.casesCollection = `${prefix}_cases`;
     this.seedProvider = seedProvider;

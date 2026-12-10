@@ -134,33 +134,51 @@ export function App() {
       const res = await runFullInvestigation(geminiKey);
       setCases(res.cases);
       setBannerMsg(`AI Detective re-evaluated ${res.investigatedCount} LOST × FOUND pair(s).`);
+    } catch (err) {
+      setBannerMsg(`Investigation failed: ${(err as Error).message}`);
     } finally {
       setInvestigating(false);
     }
   };
 
   const handleResetDemo = async () => {
-    await resetDemoData();
-    await loadAll();
-    setBannerMsg('Demo dataset reset to curated investigation scenarios.');
+    try {
+      await resetDemoData();
+      await loadAll();
+      setBannerMsg('Demo dataset reset to curated investigation scenarios.');
+    } catch (err) {
+      setBannerMsg(`Reset failed: ${(err as Error).message}`);
+    }
   };
 
   const handleChallenge = async (caseId: string) => {
-    const updated = await issueBlindChallenge(caseId, geminiKey);
-    setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    try {
+      const updated = await issueBlindChallenge(caseId, geminiKey);
+      setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    } catch (err) {
+      setBannerMsg(`Could not issue challenge: ${(err as Error).message}`);
+    }
   };
 
   const handleVerify = async (caseId: string, name: string, response: string) => {
-    const res = await verifyOwnership(caseId, name, response, geminiKey);
-    setCases((prev) => prev.map((c) => (c.id === res.case.id ? res.case : c)));
-    await loadAll(res.case.id);
+    try {
+      const res = await verifyOwnership(caseId, name, response, geminiKey);
+      setCases((prev) => prev.map((c) => (c.id === res.case.id ? res.case : c)));
+      await loadAll(res.case.id);
+    } catch (err) {
+      setBannerMsg(`Verification error: ${(err as Error).message}`);
+    }
   };
 
   const handleRecover = async (caseId: string) => {
-    const updated = await confirmRecovery(caseId, 'BOTH');
-    setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-    await loadAll(updated.id);
-    setBannerMsg(`Case ${updated.id} marked RECOVERED. Safe exchange complete.`);
+    try {
+      const updated = await confirmRecovery(caseId, 'BOTH');
+      setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      await loadAll(updated.id);
+      setBannerMsg(`Case ${updated.id} marked RECOVERED. Safe exchange complete.`);
+    } catch (err) {
+      setBannerMsg(`Could not confirm recovery: ${(err as Error).message}`);
+    }
   };
 
   return (
